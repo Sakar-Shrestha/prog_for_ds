@@ -23,7 +23,7 @@ st.set_page_config(
 )
 
 st.title("🩺 Hypertension Risk Analytics & Decision-Support Tool")
-st.caption("A clinical exploration dashboard for primary care staff to identify hypertension risk patterns early.")
+st.caption("A clinical decision-support dashboard for primary care staff to explore hypertension risk factors early.")
 
 # ── 2. Load Cleaned Dataset ───────────────────────────────────────────
 df = pd.read_csv("hypertension_cleaned.csv")
@@ -64,8 +64,8 @@ st.sidebar.info(f"Viewing **{len(filtered_df):,}** of **{len(df):,}** total pati
 # ══════════════════════════════════════════════════════════════════════
 st.header("1. Clinical Population Overview")
 st.write(
-    "This section outlines the baseline clinical characteristics of the 5,000 primary care patients "
-    "and documents key preprocessing choices made before statistical analysis."
+    "This section outlines baseline patient characteristics and details the clinical reasons "
+    "behind our data cleaning decisions."
 )
 
 # Baseline Key Metrics Cards
@@ -86,13 +86,24 @@ col5.metric("Avg Pulse Pressure", f"{avg_pp:.1f} mmHg")
 st.markdown("---")
 
 # Preprocessing Documentation Accordion
-with st.expander("📋 Data Handling & Feature Engineering Decisions (Task 2b Summary)"):
+with st.expander("📋 Data Handling Decisions & Clinical Reasoning (Task 2b)", expanded=True):
     st.markdown("""
-    - **Missing Value Handling:** Missing numbers (`Waist_Circumference_cm`, `Creatinine`, `Glucose`, `Cholesterol`, `Sleep_Hours`) were imputed using the **median** rather than the mean to prevent distortion from clinical outliers. Missing categorical values (`Alcohol_Consumption`, `Salt_Intake`, `Stress_Level`) were imputed using the **mode**.
-    - **No Normalisation / Scaling:** Consistent with guidelines, original clinical units (mmHg, mg/dL, cm) were preserved to maintain clear clinical interpretability.
-    - **Engineered Clinical Feature 1 (Pulse Pressure):** Calculated as `Systolic_BP - Diastolic_BP`. Pulse pressure directly indicates arterial stiffness and vascular aging.
-    - **Engineered Clinical Feature 2 (Mean Arterial Pressure - MAP):** Calculated as `Diastolic_BP + (Pulse_Pressure / 3)`. Represents average arterial perfusion pressure.
-    - **Engineered Clinical Feature 3 (NICE Waist Risk):** Classified according to UK National Institute for Health and Care Excellence (NICE) guidelines: Men >102 cm and Women >88 cm denote high central adiposity risk.
+    ### Why We Did NOT Blindly Impute With Mean or Mode:
+
+    - **Alcohol Consumption (1,368 missing = 27.4%):**
+      - *Why we did not use the mode:* The mode is "Occasional". If we filled over 1,300 missing records with "Occasional", we would falsely classify over a quarter of the clinic as alcohol drinkers. This would misclassify teetotalers (non-drinkers) or patients whose alcohol status was never asked during their visit.
+      - *Our clinical decision:* We preserved the truth by labeling them **`"Not Recorded"`**. This highlights a genuine primary care audit finding: 27% of patients had no recorded alcohol screening.
+
+    - **Salt Intake & Stress Level (61 & 91 missing):**
+      - *Why we did not guess:* Dietary salt and psychological stress are self-reported, subjective states. Clinicians cannot guess a patient's diet or stress.
+      - *Our clinical decision:* We labeled them **`"Not Reported"`** rather than fabricating answers.
+
+    - **Lab Tests & Physical Measurements (Creatinine, Glucose, Cholesterol, Waist):**
+      - *Why we did not use the median:* In medicine, you must never invent blood test results. Fabricating a normal lab result for a patient who might have renal or metabolic disease is clinically unacceptable.
+      - *Our clinical decision:* We left missing lab values as **NaN**. The analysis charts only evaluate patients who actually underwent that specific test.
+
+    - **Feature Engineering from Blood Pressure (Pulse Pressure & MAP):**
+      - *Clinical rationale:* As requested in the assessment brief, instead of only using raw Systolic and Diastolic BP, we engineered **Pulse Pressure** (`Systolic - Diastolic`) as a direct marker of arterial stiffness, and **Mean Arterial Pressure (MAP)** to capture organ perfusion pressure.
     """)
 
 # Data Preview Table
@@ -118,10 +129,10 @@ st.subheader("EDA 1: Vascular Aging & Pulse Pressure Across Age Cohorts")
 
 st.markdown("""
 **Why this analysis:**
-Age is the primary non-modifiable risk factor for hypertension. However, raw blood pressure measurements 
-do not capture the underlying vascular stiffening that occurs over time. In this analysis, we evaluate 
-**Pulse Pressure** (`Systolic_BP - Diastolic_BP`) across age cohorts. Clinically, a widening pulse pressure 
-(>50–60 mmHg) is an established indicator of large-artery stiffness and elevated cardiovascular mortality.
+Age is the most significant non-modifiable risk factor for hypertension. However, raw blood pressure 
+readings do not show the gradual loss of arterial flexibility. We evaluate **Pulse Pressure** 
+(`Systolic_BP - Diastolic_BP`). In clinical practice, a widening pulse pressure (>50–60 mmHg) is an established 
+marker of arterial stiffness and increased cardiovascular risk.
 """)
 
 fig1 = px.box(
@@ -138,9 +149,9 @@ st.plotly_chart(fig1, use_container_width=True)
 
 st.info("""
 **What we found & Clinical Meaning:**
-- Pulse pressure progressively widens with increasing age, reflecting gradual loss of arterial elasticity.
-- In hypertensive patients (red), median pulse pressure exceeds 45–55 mmHg across middle-aged and senior groups, whereas normotensive patients (green) maintain tighter, healthier pulse pressures (~38–42 mmHg).
-- **Decision-Support Takeaway:** Practice nurses should view a widening pulse pressure in patients over 50 as an early physiological signal of vascular remodeling, even prior to formal Stage 2 hypertension.
+- Pulse pressure progressively widens as age increases, reflecting the natural stiffening of large blood vessels.
+- Hypertensive patients (red) have noticeably higher median pulse pressures (48–55 mmHg) than normotensive patients (38–42 mmHg).
+- **Decision-Support Takeaway:** Practice nurses should monitor pulse pressure in patients aged 50+, as early widening signals vascular aging before severe complications develop.
 """)
 
 st.markdown("---")
@@ -152,10 +163,10 @@ st.subheader("EDA 2: Central Adiposity (NICE Waist Thresholds) vs General BMI")
 
 st.markdown("""
 **Why this analysis:**
-While Body Mass Index (BMI) is widely used, it does not distinguish between subcutaneous fat and visceral 
-(abdominal) fat. Visceral fat is metabolically active and secretes inflammatory cytokines that promote arterial 
-constriction. We apply **gender-specific UK NICE thresholds** (Men >102 cm, Women >88 cm) to assess whether 
-central adiposity identifies hypertension risk more effectively than general BMI categories.
+BMI measures overall body mass, but it cannot differentiate between fat stored on the hips versus abdominal 
+visceral fat. Visceral fat is metabolically active and releases harmful chemicals that constrict arteries. 
+We evaluate **gender-specific UK NICE thresholds** (Men >102 cm, Women >88 cm) to see whether waist circumference 
+provides clearer clinical insight than BMI alone. Patients whose waist was not recorded are excluded to prevent false data.
 """)
 
 col_eda2_a, col_eda2_b = st.columns(2)
@@ -179,7 +190,9 @@ with col_eda2_a:
     st.plotly_chart(fig2a, use_container_width=True)
 
 with col_eda2_b:
-    waist_rate = filtered_df.groupby(["Gender", "Waist_Risk"], observed=False)["Hypertension"].apply(
+    # Only evaluate patients who had waist measurements taken
+    measured_waist = filtered_df[filtered_df["Waist_Risk"] != "Not Measured"]
+    waist_rate = measured_waist.groupby(["Gender", "Waist_Risk"], observed=False)["Hypertension"].apply(
         lambda s: (s == "Yes").mean() * 100
     ).reset_index(name="HTN_Rate")
     
@@ -197,9 +210,9 @@ with col_eda2_b:
 
 st.info("""
 **What we found & Clinical Meaning:**
-- Both Obese BMI and High Waist Circumference are strongly associated with higher hypertension rates.
-- Patients exceeding gender-specific waist thresholds (>102 cm for men, >88 cm for women) show nearly double the hypertension prevalence compared to those with healthy waist measurements.
-- **Decision-Support Takeaway:** Routine waist circumference measurements should be prioritized in primary care health checks alongside BMI, as central abdominal obesity provides a direct, low-cost marker of cardiovascular strain.
+- While Obese BMI shows high hypertension rates, exceeding gender-specific waist thresholds (>102 cm for men, >88 cm for women) is equally or more discriminative.
+- Both men and women in the High Risk waist group experience roughly double the hypertension rates of the normal group.
+- **Decision-Support Takeaway:** Measuring waist circumference during routine health checks takes 30 seconds and gives primary care clinicians a direct, low-cost indicator of abdominal cardiovascular risk.
 """)
 
 st.markdown("---")
@@ -211,12 +224,15 @@ st.subheader("EDA 3: Compounding Lifestyle Factors (Salt Intake & Physical Activ
 
 st.markdown("""
 **Why this analysis:**
-Lifestyle risk factors do not occur in isolation. High sodium intake causes fluid retention and elevated 
-blood volume, while sedentary behaviour leads to endothelial dysfunction. This analysis evaluates the 
-**interactive effect** of dietary salt and physical activity on hypertension risk.
+Lifestyle risk factors do not occur alone. High sodium causes the body to retain fluid and increases blood volume, 
+while inactivity reduces vascular fitness. This analysis checks how combining dietary salt intake with 
+physical activity levels affects hypertension rates.
 """)
 
-lifestyle_pivot = filtered_df.groupby(
+# Exclude unrecorded reports for clean behavioral evaluation
+reported_lifestyle = filtered_df[filtered_df["Salt_Intake"] != "Not Reported"]
+
+lifestyle_pivot = reported_lifestyle.groupby(
     ["Salt_Intake", "Physical_Activity"], observed=False
 )["Hypertension"].apply(
     lambda s: (s == "Yes").mean() * 100
@@ -240,9 +256,9 @@ st.plotly_chart(fig3, use_container_width=True)
 
 st.info("""
 **What we found & Clinical Meaning:**
-- A clear compounding effect is evident: patients with 'Very High' salt intake who are simultaneously 'Sedentary' display the highest hypertension rates.
-- Active individuals maintain lower hypertension prevalence even within high salt brackets, suggesting exercise provides a protective vascular buffer.
-- **Decision-Support Takeaway:** Clinical advice must target dual interventions. Recommending dietary sodium restriction alongside structured physical activity produces greater preventive value than isolated dietary advice.
+- There is a noticeable compounding effect: patients with 'Very High' salt intake who are also 'Sedentary' experience the highest hypertension rates.
+- Conversely, 'Active' patients maintain lower hypertension rates across all salt categories.
+- **Decision-Support Takeaway:** Primary care counseling should be combined. Recommending regular physical exercise alongside dietary salt reduction provides a stronger protective effect than either intervention alone.
 """)
 
 st.markdown("---")
@@ -254,9 +270,9 @@ st.subheader("EDA 4: Genetics vs Lifestyle (Can Physical Activity Buffer Family 
 
 st.markdown("""
 **Why this analysis:**
-Patients often assume that a positive family history of hypertension makes the condition inevitable. 
-This analysis tests a direct clinical question: **Can regular physical activity lower hypertension 
-rates among individuals with a genetic family history?**
+Many patients believe having parents with high blood pressure makes hypertension unavoidable. 
+We test this clinical question: **Can regular physical activity lower hypertension rates in patients 
+with a genetic family history?**
 """)
 
 fam_activity = filtered_df.groupby(
@@ -280,9 +296,9 @@ st.plotly_chart(fig4, use_container_width=True)
 
 st.info("""
 **What we found & Clinical Meaning:**
-- Family history confers a baseline increase in hypertension risk across every activity tier.
-- However, patients with a positive family history who maintain an **Active** lifestyle have lower hypertension rates than sedentary individuals with **no family history**.
-- **Decision-Support Takeaway:** This is an empowering educational finding for practice nurses to share with patients: genetic predisposition is not destiny; consistent exercise significantly mitigates hereditary risk.
+- Family history increases hypertension risk across every activity tier.
+- However, patients with a family history who maintain an **Active** lifestyle have lower hypertension rates than sedentary individuals with **no family history**.
+- **Decision-Support Takeaway:** This is an important educational point for consultations: genetics increases susceptibility, but active lifestyle habits can significantly offset hereditary risk.
 """)
 
 st.markdown("---")
@@ -294,16 +310,19 @@ st.subheader("EDA 5: Metabolic Syndrome & Renal Strain (Biochemical Clustering)"
 
 st.markdown("""
 **Why this analysis:**
-Hypertension frequently clusters with other features of the metabolic syndrome (dyslipidemia, impaired glucose 
-tolerance) and early renal dysfunction. In primary care blood panels, **Fasting Glucose**, **Cholesterol**, 
-and **Serum Creatinine** serve as objective laboratory indicators of systemic cardiometabolic stress.
+Hypertension rarely appears in isolation; it commonly clusters with elevated blood sugar and high cholesterol 
+(Metabolic Syndrome), along with early kidney strain. We plot **Fasting Glucose** against **Cholesterol**, 
+and examine **Serum Creatinine** levels. Only actual recorded blood test results are analyzed here (no fabricated lab data).
 """)
+
+# Drop NaNs specifically for the lab test charts so only real tests are shown
+lab_df = filtered_df.dropna(subset=["Fasting_Glucose_mg_dL", "Cholesterol_mg_dL", "Creatinine_mg_dL"])
 
 col_eda5_a, col_eda5_b = st.columns(2)
 
 with col_eda5_a:
     fig5a = px.scatter(
-        filtered_df,
+        lab_df,
         x="Fasting_Glucose_mg_dL",
         y="Cholesterol_mg_dL",
         color="Hypertension",
@@ -312,14 +331,14 @@ with col_eda5_a:
         labels={"Fasting_Glucose_mg_dL": "Fasting Glucose (mg/dL)", "Cholesterol_mg_dL": "Total Cholesterol (mg/dL)"},
         title="Fasting Glucose vs Total Cholesterol by Hypertension Status"
     )
-    # Add standard clinical threshold lines
+    # Add clinical threshold lines
     fig5a.add_vline(x=100, line_dash="dash", line_color="gray", annotation_text="Impaired Fasting Glucose (100 mg/dL)")
     fig5a.add_hline(y=200, line_dash="dash", line_color="gray", annotation_text="Borderline High Cholesterol (200 mg/dL)")
     st.plotly_chart(fig5a, use_container_width=True)
 
 with col_eda5_b:
     fig5b = px.box(
-        filtered_df,
+        lab_df,
         x="Hypertension",
         y="Creatinine_mg_dL",
         color="Hypertension",
@@ -329,11 +348,11 @@ with col_eda5_b:
     )
     st.plotly_chart(fig5b, use_container_width=True)
 
-st.info("""
-**What we found & Clinical Meaning:**
-- Hypertensive patients cluster predominantly in the upper-right quadrant of the metabolic scatter plot (elevated fasting glucose >100 mg/dL and cholesterol >200 mg/dL).
-- Serum creatinine levels are slightly elevated in hypertensive patients, reflecting mild microvascular pressure on renal filtration.
-- **Decision-Support Takeaway:** Diagnosing hypertension should immediately prompt clinical review of glycemic and lipid panels, as co-occurring metabolic syndrome exponentially accelerates cardiovascular morbidity.
+st.info(f"""
+**What we found & Clinical Meaning (Evaluated on {len(lab_df):,} complete blood panels):**
+- Hypertensive patients cluster heavily in the upper-right quadrant of the scatter plot (fasting glucose >100 mg/dL and cholesterol >200 mg/dL).
+- Serum creatinine levels are slightly elevated in the hypertensive cohort, reflecting early microvascular pressure on the kidneys.
+- **Decision-Support Takeaway:** A hypertension diagnosis should immediately prompt clinical review of blood sugar and cholesterol, as co-occurring metabolic syndrome significantly increases stroke and heart disease risk.
 """)
 
 st.markdown("---")
@@ -346,16 +365,16 @@ st.header("3. Clinical Takeaways & Project Conclusions")
 
 st.markdown("""
 ### Summary of 5 Primary Clinical Insights:
-1. **Vascular Aging is Measurable Early:** Pulse pressure widening (`Systolic - Diastolic`) begins in middle age and serves as an accessible clinical marker of arterial stiffening before severe hypertension manifests.
-2. **Central Fat Surpasses BMI:** Waist circumference adjusted for gender thresholds (NICE guidelines) is a sharper discriminator of hypertension risk than BMI alone.
-3. **Synergistic Lifestyle Risks:** High sodium intake and sedentary habits compound each other; interventions addressing both factors produce the strongest preventive outcomes.
-4. **Exercise Buffers Hereditary Risk:** An active lifestyle offsets a substantial portion of hereditary hypertension risk, providing strong motivational evidence for patient consultations.
-5. **Cardiometabolic Clustering:** Elevated blood pressure rarely occurs alone; elevated fasting glucose and cholesterol indicate underlying systemic metabolic syndrome requiring integrated management.
+1. **Pulse Pressure Identifies Early Vascular Aging:** Widening pulse pressure (`Systolic - Diastolic`) is visible before severe hypertension develops, serving as a low-cost indicator of stiffening arteries.
+2. **Central Visceral Fat Matters More Than General BMI:** Using gender-specific waist circumference cut-offs (Men >102 cm, Women >88 cm) identifies high-risk patients who might be missed by BMI alone.
+3. **Compounding Behavioral Risks:** High dietary sodium and sedentary habits multiply risk when combined; primary care advice should target both simultaneously.
+4. **Physical Activity Offsets Hereditary Risk:** Being physically active substantially reduces the hypertension risk conferred by a positive family history.
+5. **Cardiometabolic Clustering:** Elevated blood pressure strongly coincides with elevated glucose and cholesterol, pointing to systemic metabolic syndrome.
 
 ---
 
 ### Application Limitations & Clinical Governance:
-- **Observational Cross-Sectional Data:** The dataset captures a snapshot in time; it demonstrates associations but cannot prove direct causality.
-- **Non-Diagnostic Scope:** This application is strictly an **educational and decision-support exploration tool** for primary care staff. It must not be used for automated individual diagnosis.
-- **Omitted Variables:** Real-world primary care practice would benefit from additional clinical variables, such as current anti-hypertensive medication history, renal eGFR, and diet diary records.
+- **Cross-Sectional Data:** The dataset is an observational snapshot; it shows clinical associations, not proven cause-and-effect.
+- **Non-Diagnostic Scope:** This tool is intended for **decision-support and patient education** only. It does not diagnose individual patients.
+- **Missing Data Transparency:** 27% of alcohol records were not recorded, and roughly 3% of lab tests were missing. Rather than fabricating these values, preserving them as unrecorded ensures transparent clinical audit.
 """)
