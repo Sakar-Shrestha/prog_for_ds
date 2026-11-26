@@ -83,6 +83,7 @@ raw_df["Pulse_Pressure"] = raw_df["Systolic_BP_mmHg"] - raw_df["Diastolic_BP_mmH
 
 # Feature 2: Mean Arterial Pressure (MAP)
 # Represents the average pressure pushing blood through organs.
+# from wikipedia: MAP = Diastolic + (Systolic - Diastolic)/3
 raw_df["MAP"] = (raw_df["Diastolic_BP_mmHg"] + (raw_df["Pulse_Pressure"] / 3.0)).round(1)
 
 # Feature 3: Age Groups (clinical life stages)

@@ -12,24 +12,24 @@ Structure:
 """
 
 import pandas as pd
-import streamlit as st
 import plotly.express as px
+import streamlit as st
 
 # ── 1. Page Configuration ─────────────────────────────────────────────
 st.set_page_config(
     page_title="Hypertension Clinical Decision-Support",
-    page_icon="🩺",
+
     layout="wide"
 )
 
-st.title("🩺 Hypertension Risk Analytics & Decision-Support Tool")
+st.title(" Hypertension Risk Analytics & Decision-Support Tool")
 st.caption("A clinical decision-support dashboard for primary care staff to explore hypertension risk factors early.")
 
 # ── 2. Load Cleaned Dataset ───────────────────────────────────────────
 df = pd.read_csv("hypertension_cleaned.csv")
 
 # ── 3. Sidebar: Interactive Clinical Cohort Filtering ─────────────────
-st.sidebar.header("🔍 Filter Patient Cohort")
+st.sidebar.header("Filter Patient Cohort")
 st.sidebar.write("Refine the patient cohort to examine specific patient subgroups:")
 
 # Filter 1: Gender
@@ -40,7 +40,7 @@ selected_family = st.sidebar.selectbox("Family History of HTN", ["All", "Yes", "
 
 # Filter 3: Age Range Slider
 min_age = int(df["Age"].min())
-max_age = int(df["Age"].max())
+max_age = int(df["Age"].max()) + 1
 selected_age_range = st.sidebar.slider("Age Range", min_age, max_age, (min_age, max_age))
 
 # Apply filters
@@ -59,9 +59,9 @@ filtered_df = filtered_df[
 
 st.sidebar.info(f"Viewing **{len(filtered_df):,}** of **{len(df):,}** total patients.")
 
-# ══════════════════════════════════════════════════════════════════════
+
 # SECTION 1: CLINICAL POPULATION OVERVIEW
-# ══════════════════════════════════════════════════════════════════════
+
 st.header("1. Clinical Population Overview")
 st.write(
     "This section outlines baseline patient characteristics and details the clinical reasons "
@@ -86,7 +86,7 @@ col5.metric("Avg Pulse Pressure", f"{avg_pp:.1f} mmHg")
 st.markdown("---")
 
 # Preprocessing Documentation Accordion
-with st.expander("📋 Data Handling Decisions & Clinical Reasoning (Task 2b)", expanded=True):
+with st.expander(" Data Handling Decisions & Clinical Reasoning (Task 2b)", expanded=True):
     st.markdown("""
     ### Why We Did NOT Blindly Impute With Mean or Mode:
 
@@ -107,7 +107,7 @@ with st.expander("📋 Data Handling Decisions & Clinical Reasoning (Task 2b)", 
     """)
 
 # Data Preview Table
-with st.expander("👁️ View Patient Data Sample"):
+with st.expander("View Patient Data Sample"):
     st.dataframe(filtered_df.head(10), use_container_width=True)
 
 st.markdown("---")
