@@ -1,136 +1,187 @@
 """
 preprocess.py
--------------
-Data Preprocessing & Feature Engineering for Hypertension Dataset.
+Cleans the hypertension dataset and adds new clinical columns.
 
-This script cleans the raw dataset and prepares it for the Streamlit dashboard.
-Instead of mechanically replacing missing values with mean or mode, each decision
-is justified by clinical context and ethics:
-
-1. Alcohol_Consumption:
-   - Over 27% (1,368 patients) are missing.
-   - Replacing these with the mode ("Occasional") would falsely assume over a
-     quarter of patients drink alcohol, which could misclassify teetotalers or
-     patients who were simply never screened.
-   - We replace missing values with "Not Recorded".
-
-2. Salt_Intake & Stress_Level:
-   - These are subjective, self-reported lifestyle habits. A clinician cannot
-     guess how stressed a patient feels or how much salt they consume.
-   - We replace missing values with "Not Reported".
-
-3. Lab Tests & Physical Measurements (Creatinine, Glucose, Cholesterol, Waist, Sleep):
-   - In medical practice, you must never invent lab results. Guessing a patient's
-     creatinine or blood sugar could be dangerous in real life.
-   - We leave these missing values as NaN so that clinical analyses only look at
-     patients who actually had blood tests or measurements taken.
-
-4. Feature Engineering:
-   - Pulse_Pressure: Systolic - Diastolic (arterial stiffness marker).
-   - MAP: Mean Arterial Pressure (average blood pressure in one heartbeat).
-   - Age_Group: cohorts from young adults to seniors.
-   - BMI_Category: standard WHO categories.
-   - Waist_Risk: gender-specific UK NICE thresholds (Men >102cm, Women >88cm).
-     If waist was not measured, it is labeled "Not Measured".
+Why I handle missing values this way:
+1. Alcohol_Consumption (27.4% missing): There is no "None" option in the raw
+   file, and the blank rows have a lower HTN rate (29.3%) than Occasional
+   (32.4%). I label them "None / Not Recorded" instead of guessing with mode.
+2. Salt_Intake and Stress_Level: These are self-reported habits, so I label
+   blanks as "Not Reported".
+3. Lab tests and waist size: I leave missing numbers as NaN so I do not
+   make up medical test results. I also add _Missing flag columns (1 or 0).
+4. Encoding without scaling: I convert categories to numbers for analysis,
+   but keep original units (like mmHg and mg/dL) as asked in Task 2b.
 """
 
 import pandas as pd
 
-# ── 1. Load the raw dataset ──────────────────────────────────────────
-raw_df = pd.read_csv("hypertension_dataset_5000.csv")
-print("Raw dataset loaded successfully.")
-print(f"Shape: {raw_df.shape[0]} rows, {raw_df.shape[1]} columns\n")
 
-# ── 2. Check missing values ──────────────────────────────────────────
-print("Missing values in raw data:")
-missing = raw_df.isnull().sum()
-print(missing[missing > 0])
-print()
+def load_data(filepath):
+    """Load the CSV file and drop any exact duplicate rows."""
+    df = pd.read_csv(filepath)
+    before = len(df)
+    df = df.drop_duplicates().reset_index(drop=True)
+    removed = before - len(df)
+    print(f"Loaded {len(df)} rows and {df.shape[1]} columns (removed {removed} duplicates).")
+    return df
 
-# ── 3. Handle Missing Values with Clinical Justification ──────────────
 
-# Alcohol: DO NOT use mode. 1,368 patients (27.4%) are missing.
-# Forcing them into "Occasional" would fabricate drinking habits.
-# We label them "Not Recorded" to preserve clinical truth.
-raw_df["Alcohol_Consumption"] = raw_df["Alcohol_Consumption"].fillna("Not Recorded")
-print("Alcohol_Consumption: filled missing with 'Not Recorded'")
+def handle_missing_values(df):
+    """Add missingness flags and label missing category values honestly."""
+    df = df.copy()
 
-# Salt intake: subjective dietary report. We do not guess patient diet.
-raw_df["Salt_Intake"] = raw_df["Salt_Intake"].fillna("Not Reported")
-print("Salt_Intake: filled missing with 'Not Reported'")
+    cols_with_missing = [
+        "Alcohol_Consumption",
+        "Salt_Intake",
+        "Stress_Level",
+        "Waist_Circumference_cm",
+        "Sleep_Hours",
+        "Creatinine_mg_dL",
+        "Fasting_Glucose_mg_dL",
+        "Cholesterol_mg_dL",
+    ]
+    for col in cols_with_missing:
+        df[f"{col}_Missing"] = df[col].isnull().astype(int)
 
-# Stress level: subjective mental health report. We do not guess stress.
-raw_df["Stress_Level"] = raw_df["Stress_Level"].fillna("Not Reported")
-print("Stress_Level: filled missing with 'Not Reported'")
+    # Do not guess drinking, salt, or stress habits
+    df["Alcohol_Consumption"] = df["Alcohol_Consumption"].fillna("None / Not Recorded")
+    df["Salt_Intake"] = df["Salt_Intake"].fillna("Not Reported")
+    df["Stress_Level"] = df["Stress_Level"].fillna("Not Reported")
 
-# Note on Lab tests & Physical measurements:
-# We intentionally DO NOT fill Creatinine, Glucose, Cholesterol, Waist Circumference,
-# or Sleep Hours with mean or median. In healthcare, fabricating lab numbers introduces
-# false data. Our analysis will look at actual recorded observations for each test.
-print("Lab tests & Waist: kept original NaNs (will not invent medical test results)\n")
+    return df
 
-# ── 4. Remove Duplicate Rows ─────────────────────────────────────────
-initial_count = len(raw_df)
-raw_df = raw_df.drop_duplicates()
-print(f"Duplicate records removed: {initial_count - len(raw_df)}\n")
 
-# ── 5. Feature Engineering (Clinically Meaningful Features) ───────────
-print("Engineering new clinical features...")
+def encode_categories(df):
+    """Turn text categories into numbers without scaling."""
+    df = df.copy()
 
-# Feature 1: Pulse Pressure (Systolic - Diastolic)
-# Normal is around 40 mmHg. Values over 50-60 mmHg indicate stiff arteries.
-raw_df["Pulse_Pressure"] = raw_df["Systolic_BP_mmHg"] - raw_df["Diastolic_BP_mmHg"]
+    # Ordered number maps (-1 means not reported)
+    salt_map = {"Low": 0, "Normal": 1, "High": 2, "Very High": 3, "Not Reported": -1}
+    activity_map = {"Sedentary": 0, "Light": 1, "Moderate": 2, "Active": 3}
+    stress_map = {"Low": 0, "Moderate": 1, "High": 2, "Very High": 3, "Not Reported": -1}
+    alcohol_map = {"None / Not Recorded": 0, "Occasional": 1, "Moderate": 2, "Heavy": 3}
 
-# Feature 2: Mean Arterial Pressure (MAP)
-# Represents the average pressure pushing blood through organs.
-# from wikipedia: MAP = Diastolic + (Systolic - Diastolic)/3
-raw_df["MAP"] = (raw_df["Diastolic_BP_mmHg"] + (raw_df["Pulse_Pressure"] / 3.0)).round(1)
+    df["Salt_Code"] = df["Salt_Intake"].map(salt_map)
+    df["Activity_Code"] = df["Physical_Activity"].map(activity_map)
+    df["Stress_Code"] = df["Stress_Level"].map(stress_map)
+    df["Alcohol_Code"] = df["Alcohol_Consumption"].map(alcohol_map)
 
-# Feature 3: Age Groups (clinical life stages)
-def categorize_age(age):
+    # Simple 1/0 columns for target and nominal categories
+    df["HTN_Binary"] = (df["Hypertension"] == "Yes").astype(int)
+    df["Family_History_Binary"] = (df["Family_History_HTN"] == "Yes").astype(int)
+    df["Is_Male"] = (df["Gender"] == "Male").astype(int)
+    df["Smoking_Former"] = (df["Smoking_Status"] == "Former").astype(int)
+    df["Smoking_Current"] = (df["Smoking_Status"] == "Current").astype(int)
+
+    return df
+
+
+def get_age_group(age):
+    """Put age into 4 simple groups."""
     if age < 35:
-        return "Young Adult (<35)"
+        return "Under 35"
     elif age < 50:
-        return "Middle-aged (35-49)"
+        return "35-49"
     elif age < 65:
-        return "Older Adult (50-64)"
+        return "50-64"
     else:
-        return "Senior (65+)"
+        return "65+"
 
-raw_df["Age_Group"] = raw_df["Age"].apply(categorize_age)
 
-# Feature 4: WHO BMI Categories
-def categorize_bmi(bmi):
+def get_bmi_category(bmi):
+    """Standard WHO BMI groups."""
     if bmi < 18.5:
         return "Underweight"
     elif bmi < 25.0:
-        return "Normal weight"
+        return "Normal"
     elif bmi < 30.0:
         return "Overweight"
     else:
         return "Obese"
 
-raw_df["BMI_Category"] = raw_df["BMI"].apply(categorize_bmi)
 
-# Feature 5: Central Adiposity Risk (UK NICE Gender-Specific Waist Cut-offs)
-# Men: >102 cm = High Risk; Women: >88 cm = High Risk.
-# If waist was not measured, we honestly label it "Not Measured".
-def check_waist_risk(row):
+def get_sleep_category(hours):
+    """Group sleep hours into clinical bands."""
+    if pd.isnull(hours):
+        return "Not Recorded"
+    elif hours < 6.0:
+        return "<6 h"
+    elif hours < 7.0:
+        return "6-6.9 h"
+    elif hours <= 9.0:
+        return "7-9 h"
+    else:
+        return ">9 h"
+
+
+def get_nice_waist_risk(row):
+    """UK NICE waist risk levels by gender."""
     waist = row["Waist_Circumference_cm"]
     if pd.isnull(waist):
         return "Not Measured"
+
     if row["Gender"] == "Male":
-        return "High Risk (>102cm)" if waist > 102 else "Normal (<=102cm)"
+        if waist >= 102:
+            return "High Risk"
+        elif waist >= 94:
+            return "Increased Risk"
+        else:
+            return "Normal"
     else:
-        return "High Risk (>88cm)" if waist > 88 else "Normal (<=88cm)"
+        if waist >= 88:
+            return "High Risk"
+        elif waist >= 80:
+            return "Increased Risk"
+        else:
+            return "Normal"
 
-raw_df["Waist_Risk"] = raw_df.apply(check_waist_risk, axis=1)
 
-print("Engineered: Pulse_Pressure, MAP, Age_Group, BMI_Category, Waist_Risk\n")
+def engineer_features(df):
+    """Add new clinical columns using original units."""
+    df = df.copy()
 
-# ── 6. Save Cleaned Dataset ──────────────────────────────────────────
-cleaned_file_path = "hypertension_cleaned.csv"
-raw_df.to_csv(cleaned_file_path, index=False)
+    # Pulse Pressure = Systolic - Diastolic (shows artery stiffness)
+    df["Pulse_Pressure"] = df["Systolic_BP_mmHg"] - df["Diastolic_BP_mmHg"]
 
-print(f"Cleaned dataset saved to: {cleaned_file_path}")
-print(f"Final shape: {raw_df.shape[0]} rows, {raw_df.shape[1]} columns")
+    # Mean Arterial Pressure (MAP) = Diastolic + (Pulse Pressure / 3)
+    df["MAP"] = (df["Diastolic_BP_mmHg"] + (df["Pulse_Pressure"] / 3.0)).round(1)
+
+    # Compare against UK NICE 140/90 cut-off (dataset uses 130/80)
+    uk_htn = (df["Systolic_BP_mmHg"] >= 140) | (df["Diastolic_BP_mmHg"] >= 90)
+    df["UK_NICE_HTN"] = uk_htn.map({True: "Yes", False: "No"})
+
+    df["Age_Group"] = df["Age"].apply(get_age_group)
+    df["BMI_Category"] = df["BMI"].apply(get_bmi_category)
+    df["Sleep_Category"] = df["Sleep_Hours"].apply(get_sleep_category)
+    df["Waist_Risk"] = df.apply(get_nice_waist_risk, axis=1)
+
+    # Count of 6 lifestyle risk habits per patient
+    risks = (
+        df["Salt_Intake"].isin(["High", "Very High"]).astype(int)
+        + (df["Physical_Activity"] == "Sedentary").astype(int)
+        + df["Alcohol_Consumption"].isin(["Moderate", "Heavy"]).astype(int)
+        + (df["Smoking_Status"] == "Current").astype(int)
+        + df["Stress_Level"].isin(["High", "Very High"]).astype(int)
+        + (df["Sleep_Hours"] < 6.0).fillna(False).astype(int)
+    )
+    df["Lifestyle_Risk_Group"] = risks.apply(lambda x: "4+" if x >= 4 else str(x))
+
+    return df
+
+
+def main():
+    raw_path = "hypertension_dataset_5000.csv"
+    clean_path = "hypertension_cleaned.csv"
+
+    df = load_data(raw_path)
+    df = handle_missing_values(df)
+    df = encode_categories(df)
+    df = engineer_features(df)
+
+    df.to_csv(clean_path, index=False)
+    print(f"Saved cleaned dataset to {clean_path} ({df.shape[0]} rows, {df.shape[1]} columns).")
+
+
+if __name__ == "__main__":
+    main()
