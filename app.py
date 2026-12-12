@@ -1,4 +1,3 @@
-
 import numpy as np
 import pandas as pd
 import plotly.express as px
@@ -39,8 +38,17 @@ CATEGORY_ORDER = {
     "BP_Category": ["Normal", "Elevated", "Stage 1 Hypertension", "Stage 2 Hypertension"],
 }
 
+LIFESTYLE_RISK_FACTORS = [
+    "High / very high sodium intake",
+    "Physical inactivity",
+    "Moderate / heavy alcohol use",
+    "Current smoking",
+    "High / very high stress",
+    "Short sleep duration (<6 h)",
+]
+
 FACTOR_MAP = {
-    "Salt intake": ("Salt_Intake", None, "Strongest daily habit link: 18% (Low) to 54% (Very High)."),
+    "Sodium intake": ("Salt_Intake", None, "Strongest modifiable lifestyle association: 18% (Low) to 54% (Very High)."),
     "Physical activity": ("Physical_Activity", None, "49% (Sedentary) down to 19% (Active), with Light closer to Sedentary (38%)."),
     "Alcohol": ("Alcohol_Consumption", None, "29% (None / Not Recorded) up to 50% (Heavy)."),
     "Smoking status": ("Smoking_Status", None, "Former looks highest overall due to older age; check age split below."),
@@ -51,7 +59,7 @@ FACTOR_MAP = {
     "Family history": ("Family_History_HTN", None, "44% with family history vs 30% without."),
     "Weight (BMI band)": ("BMI_Category", "BMI", "Rises from 21% (Normal) to 48% (Obese). Underweight has only n=40."),
     "Waist risk (UK guide)": ("Waist_Risk", "Waist_Circumference_cm", "3-tier waist size bands by gender."),
-    "Lifestyle risk count": ("Lifestyle_Risk_Group", None, "Count of 6 unhealthy habits: climbs from 14% (0 risks) to 60% (4+)."),
+    "Lifestyle risk count": ("Lifestyle_Risk_Group", None, "Count of 6 lifestyle risk factors: climbs from 14% (0 risks) to 60% (4+)."),
 }
 
 SPLIT_OPTIONS = {
@@ -64,10 +72,10 @@ SPLIT_OPTIONS = {
 
 FINDING_CHAPTERS = [
     "1. BP & Aging",
-    "2. Smoking Age Trap",
-    "3. Exercise & Blank Alcohol",
-    "4. Can Exercise Overpower Risks?",
-    "5. Stacking Risks & Salt",
+    "2. Smoking & Age Confounding",
+    "3. Physical Activity & Missing Alcohol Data",
+    "4. Does Physical Activity Offset Risk Factors?",
+    "5. Cumulative Risk Factors & Sodium",
     # "6. Blood Tests & Missing Labs",
 ]
 
@@ -82,14 +90,14 @@ def show_chart(fig):
 
 
 def add_extra_flags(df):
-    """Add helper columns for the Exercise Shield analysis."""
+    """Add helper columns for the physical activity protective-effect analysis."""
     out = df.copy()
     out["Active_Tier"] = np.where(
         out["Physical_Activity"].isin(["Moderate", "Active"]),
         "Moderate / Active",
         "Sedentary / Light",
     )
-    out["Other_Bad_Habits"] = (
+    out["Other_Risk_Factors"] = (
         out["Salt_Intake"].isin(["High", "Very High"]).astype(int)
         + out["Alcohol_Consumption"].isin(["Moderate", "Heavy"]).astype(int)
         + (out["Smoking_Status"] == "Current").astype(int)
@@ -260,14 +268,13 @@ def show_overall_snapshot(df):
         fig_bp.add_hline(y=90, line_dash="dash", line_color="#a8322d", annotation_text="UK 90")
         fig_bp.update_layout(height=410, margin=dict(t=45, b=10), legend=dict(orientation="h", y=-0.2))
         show_chart(fig_bp)
-        
 
     with right:
-        st.subheader("Which is the most risky factor?")
+        st.subheader("Which factor is most strongly associated with hypertension?")
         comparisons = [
             ("Age (Under 35 vs 65+)", "Age_Group", "Under 35", "65+"),
-            ("Salt (Low vs Very High)", "Salt_Intake", "Low", "Very High"),
-            ("Exercise (Active vs Sedentary)", "Physical_Activity", "Active", "Sedentary"),
+            ("Sodium intake (Low vs Very High)", "Salt_Intake", "Low", "Very High"),
+            ("Physical activity (Active vs Sedentary)", "Physical_Activity", "Active", "Sedentary"),
             ("BMI (Normal vs Obese)", "BMI_Category", "Normal", "Obese"),
             ("Waist (Normal vs High Risk)", "Waist_Risk", "Normal", "High Risk"),
             ("Alcohol (None/Unrec vs Heavy)", "Alcohol_Consumption", "None / Not Recorded", "Heavy"),
@@ -305,7 +312,7 @@ def show_overall_snapshot(df):
         )
         show_chart(fig_gap)
         st.caption(
-            "Age, salt, exercise, and weight show the widest gaps. "
+            "Age, sodium intake, physical activity, and weight show the widest gaps. "
             "Smoking looks strangely small (+5 pts), which leads directly to Finding 2."
         )
 
@@ -327,7 +334,7 @@ def show_overall_snapshot(df):
     with st.expander("How I cleaned the data and handled blanks"):
         st.markdown("""
         - **Alcohol (27.4% blank):** Even though blank rows have a lower high BP rate (29.3%) than Occasional (32.4%). I label them `"None / Not Recorded"` instead of guessing.
-        - **Salt (1.2%) and Stress (1.8%):** Self-reported blanks are labeled `"Not Reported"`.
+        - **Sodium intake (1.2%) and Stress (1.8%):** Self-reported blanks are labeled `"Not Reported"`.
         - **Blood tests and Waist:** Left blank (`NaN`) so I never invent test results. Missing flags are saved because people missing blood tests tend to be younger.
         - **Original units kept:** Measurements like `mmHg`, `mg/dL`, and `cm` are kept in plain numbers.
         - **References**
@@ -402,12 +409,12 @@ def render_finding_1(df):
         why_text="Age showed the widest gap (+46 pts). I wanted to know if blood pressure shifts quietly with age even in normal-BP people, and whether young vs old adults fail different BP numbers.",
         what_text=f"Even with normal BP, the median gap between top and bottom readings (Pulse Pressure) climbs from 35 mmHg under 35 to 46 mmHg at 65+. Among people with high BP, most of under-35s only have a raised diastolic number (>= 80), while most of 65+ adults have a raised systolic number (>= 130).",
         takeaway_text="In younger adults, looking only at the top BP number I miss the majority of high BP cases. Similarly in older adults, looking only at the bottom number I miss most cases.",
-        
+
     )
 
 
 def render_finding_2(df):
-    st.subheader("EDA 2: Why Former Smokers Look Riskier Than Current Smokers (The Age Trap)")
+    st.subheader("EDA 2: Why Former Smokers Appear to Have Higher Risk Than Current Smokers (Confounding by Age)")
     smoke_age_avg = df.groupby("Smoking_Status")["Age"].mean()
 
     c1, c2 = st.columns(2)
@@ -469,7 +476,7 @@ def render_finding_2(df):
 
 
 def render_finding_3(df):
-    st.subheader("EDA 3: Does Light Movement help, and What Do Blank Alcohol Data Mean?")
+    st.subheader("EDA 3: Does Light Physical Activity Reduce Risk, and What Do Missing Alcohol Data Indicate?")
     c1, c2 = st.columns(2)
     with c1:
         aa = ordered_group_rates(df, "Age_Group", "Physical_Activity")
@@ -522,18 +529,18 @@ def render_finding_3(df):
 
 
 def render_finding_4(df):
-    st.subheader("EDA 4: Can Regular Exercise Overpower Bad Habits and Family History?")
+    st.subheader("EDA 4: Can Regular Physical Activity Offset Lifestyle Risk Factors and Family History?")
     ext = add_extra_flags(df)
 
     combos = [
-        ("No extra risks", (ext["Family_History_HTN"] == "No") & (ext["Other_Bad_Habits"] == 0)),
+        ("No additional risk factors", (ext["Family_History_HTN"] == "No") & (ext["Other_Risk_Factors"] == 0)),
         ("Current smoker", ext["Smoking_Status"] == "Current"),
-        ("Short sleep (<6 h)", (ext["Sleep_Hours"] < 6.0).fillna(False)),
-        ("Moderate / heavy alcohol", ext["Alcohol_Consumption"].isin(["Moderate", "Heavy"])),
-        ("High / very high salt", ext["Salt_Intake"].isin(["High", "Very High"])),
+        ("Short sleep duration (<6 h)", (ext["Sleep_Hours"] < 6.0).fillna(False)),
+        ("Moderate / heavy alcohol use", ext["Alcohol_Consumption"].isin(["Moderate", "Heavy"])),
+        ("High / very high sodium intake", ext["Salt_Intake"].isin(["High", "Very High"])),
         ("Family history (Yes)", ext["Family_History_HTN"] == "Yes"),
-        ("2+ other bad habits", ext["Other_Bad_Habits"] >= 2),
-        ("Family history + 2+ bad habits", (ext["Family_History_HTN"] == "Yes") & (ext["Other_Bad_Habits"] >= 2)),
+        ("2+ other lifestyle risk factors", ext["Other_Risk_Factors"] >= 2),
+        ("Family history + 2+ lifestyle risk factors", (ext["Family_History_HTN"] == "Yes") & (ext["Other_Risk_Factors"] >= 2)),
     ]
 
     shield_rows = []
@@ -557,11 +564,11 @@ def render_finding_4(df):
             y_col="Profile",
             low_col="Good_Rate",
             high_col="Low_Rate",
-            low_label="Moderate / Active exercise",
+            low_label="Moderate / Active",
             high_label="Sedentary / Light",
             low_color="#2e8b57",
             high_color="#c8553d",
-            title="Exercise Across High-Risk Profiles",
+            title="Physical Activity Across High-Risk Profiles",
             x_range=[0, 0.76],
             height=410,
         )
@@ -597,21 +604,31 @@ def render_finding_4(df):
             category_orders={"Cohort": cohort_order, "Activity": ["Sedentary / Light", "Moderate / Active"]},
             color_discrete_map={"Sedentary / Light": "#c8553d", "Moderate / Active": "#2e8b57"},
             hover_data={"People": ":,", "Rate": ":.1%"},
-            title="Does the Exercise Shield Hold After Age 50 & Family History?",
+            title="Is the Protective Association of Physical Activity Maintained After Age 50 & With Family History?",
         )
         fig2.update_layout(height=410, margin=dict(t=45, b=10), xaxis_title="", yaxis_title="High BP rate", yaxis_tickformat=".0%", yaxis_range=[0, 0.80], legend=dict(orientation="h", y=-0.22))
         show_chart(fig2)
 
     show_finding_box(
-        why_text="I wondered if good exercise cancels out smoking, poor sleep, alcohol, high salt, or family history. I tested both single risks and stacked multiple risks, then checked age 50+ to make sure age was not hiding the truth.",
-        what_text="Moderate or Active exercise slashes high BP by 19 to 27 points across every high risk group: Current smokers drop from 43% to 25%, Short sleepers from 52% to 30%, Heavy/Moderate drinkers from 52% to 29%, and Family History + 2+ bad habits from 66% to 38%. Even at age 50+ with family history, exercise cuts rates from 68% to 44% (and Active alone hits 34%).",
-        takeaway_text="Exercise acts as a powerful shield, pulling most single risk groups down to 25% to 32%. However, it cushions rather than erases in cases of multiple risks: active people with family history + 2+ bad habits (38%) still sit far above active people with no extra risks (5%).",
-        caveat_text="Excercising does not guarentee low blood pressure, and people with multiple risks should still have high BP",
+        why_text="I examined whether regular physical activity offsets the elevated risk associated with smoking, short sleep duration, alcohol use, high sodium intake, or family history. I tested individual and combined risk factors, then stratified by age 50+ to check that age was not confounding the result.",
+        what_text="Moderate or Active physical activity is associated with a 19 to 27 percentage-point lower hypertension rate across every high-risk group: current smokers drop from 43% to 25%, short sleepers from 52% to 30%, moderate/heavy drinkers from 52% to 29%, and family history + 2+ lifestyle risk factors from 66% to 38%. Even at age 50+ with family history, rates fall from 68% to 44% (34% for the Active group alone).",
+        takeaway_text="Physical activity shows a strong protective association, bringing most single-risk groups down to 25% to 32%. However, it attenuates rather than eliminates risk when several factors coexist: active people with family history + 2+ lifestyle risk factors (38%) remain well above active people with no additional risk factors (5%).",
+        caveat_text="Physical activity does not guarantee normal blood pressure, and people with multiple risk factors remain at elevated risk of hypertension.",
     )
 
 
 def render_finding_5(df):
-    st.subheader("EDA 5: How Multiple Unhealthy Habits and Salt Multiply Risk")
+    st.subheader("EDA 5: How Cumulative Lifestyle Risk Factors and Sodium Intake Compound Hypertension Risk")
+
+    # Legend so the numbers on the heatmap's x-axis are understood
+    factor_list = "".join(f"\n{i}. {f}" for i, f in enumerate(LIFESTYLE_RISK_FACTORS, start=1))
+    st.info(
+        "**How to read the heatmap:** The number on the x-axis is each person's count of lifestyle risk factors "
+        "(0 to 6). One point is added for each of the following that applies to them:"
+        f"{factor_list}"
+        "\n\nFor example, **0** means none of these apply, and **4+** means four or more apply together."
+    )
+
     c1, c2 = st.columns(2)
     with c1:
         g = df.groupby(["Age_Group", "Lifestyle_Risk_Group"], observed=False)["HTN_Binary"].agg(["mean", "size"]).reset_index()
@@ -631,8 +648,8 @@ def render_finding_5(df):
             zmin=0,
             zmax=0.9,
             aspect="auto",
-            labels=dict(x="Number of unhealthy habits (out of 6)", y="Age group", color="High BP rate"),
-            title="Age x Number of Unhealthy Habits",
+            labels=dict(x="Number of lifestyle risk factors (out of 6)", y="Age group", color="High BP rate"),
+            title="Age × Number of Lifestyle Risk Factors",
         )
         fig1.update_traces(text=text.values, texttemplate="%{text}")
         fig1.update_xaxes(type="category")
@@ -662,18 +679,18 @@ def render_finding_5(df):
             category_orders={"Salt_Intake": ["Low", "Normal", "High", "Very High"]},
             color_discrete_map=HTN_COLORS,
             hover_data={"People": ":,", "Rate": ":.1%"},
-            labels={"Rate": "High BP rate", "Salt_Intake": "Salt intake", "Family_History_HTN": "Family history"},
-            title="Salt Intake vs High BP by Family History",
+            labels={"Rate": "High BP rate", "Salt_Intake": "Sodium intake", "Family_History_HTN": "Family history"},
+            title="Sodium Intake vs High BP by Family History",
         )
         fig2.update_traces(line=dict(width=3), marker=dict(size=9))
         fig2.update_layout(height=370, margin=dict(t=45, b=10), yaxis_tickformat=".0%", yaxis_range=[0, 0.72], legend=dict(orientation="h", y=-0.22))
         show_chart(fig2)
 
     show_finding_box(
-        why_text="Beyond exercise alone, I checked how total lifestyle habits (high salt, no excercise, mid/heavy alcohol, current smoking, high stress, <6h sleep) multiplies risk across age and family history.",
-        what_text="Under 35, high BP climbs over 9x from 3.5% (0 risks) to 33.6% (4+ risks), at 65+, it jumps from 26.8% to 84.9%. Salt shows a 3x jump in both family history groups.",
-        takeaway_text="Someone with a family history who keeps salt low or normal (21.7% to 36.9%) still has lower high BP than someone with no family history eating very high salt (46.8%).",
-        
+        why_text="Beyond physical activity alone, I examined the combined effect of lifestyle risk factors (high sodium intake, physical inactivity, moderate/heavy alcohol use, current smoking, high stress, <6 h sleep) on hypertension rates across age and family history.",
+        what_text="Under 35, the hypertension rate rises over 9x from 3.5% (0 risk factors) to 33.6% (4+), and at 65+ it rises from 26.8% to 84.9%. Sodium intake shows a roughly 3x increase in both family history groups.",
+        takeaway_text="Someone with a family history who keeps sodium intake low or normal (21.7% to 36.9%) still has lower high BP than someone with no family history eating very high sodium (46.8%).",
+
     )
 
 
@@ -820,10 +837,10 @@ def show_investigation_story(df):
     st.divider()
     st.subheader("Story Wrap-Up & Key Limitations")
     st.markdown("""
-    - **Age and lifestyle work together:** Age is the strongest driver, while salt, inactivity, excess weight, and alcohol multiply risk across every age band.
-    - **Overall averages can mislead:** Unadjusted smoking rates and raw creatinine levels point to the wrong conclusion until split by age and gender.
-    - **Exercise is a real buffer:** Moderate to active exercise cuts high BP rates sharply even among smokers, poor sleepers, heavy drinkers, highsalt consumers, and those with family history of HTN, but multiple risks is still dangerous.
-    - **Limitations:** I cannot confidently say that some factors are the main driving force for hypertention in people just through this data.
+    - **Age and lifestyle factors interact:** Age is the strongest driver, while high sodium intake, physical inactivity, excess weight, and alcohol use compound risk across every age band.
+    - **Unadjusted averages can mislead:** Crude smoking rates and raw creatinine levels point to the wrong conclusion until stratified by age and gender.
+    - **Physical activity is associated with lower risk:** Moderate to active physical activity is linked to sharply lower hypertension rates, even among current smokers, short sleepers, heavy drinkers, high-sodium consumers, and those with a family history of hypertension. Multiple concurrent risk factors still carry elevated risk.
+    - **Limitations:** This is an observational dataset, so the findings show associations rather than causation and cannot establish the primary drivers of hypertension.
     """)
 
 
@@ -858,10 +875,17 @@ def show_factor_explorer(df):
     )
     show_chart(fig)
 
-   
+    # Explain what the "Lifestyle risk count" numbers mean when that factor is selected
+    if col == "Lifestyle_Risk_Group":
+        st.caption(
+            "Numbers on the axis are a count of lifestyle risk factors per person: "
+            + "; ".join(LIFESTYLE_RISK_FACTORS)
+            + "."
+        )
+
 
 def show_exercise_shield_checker(df):
-    st.subheader("2. Interactive Check: Can Exercise Offset Specific Risks?")
+    st.subheader("2. Interactive Check: Does Physical Activity Offset Specific Risk Factors?")
     st.caption("Pick a profile below to compare high BP rates between Sedentary/Light and Moderate/Active people.")
 
     ext = add_extra_flags(df)
@@ -869,15 +893,15 @@ def show_exercise_shield_checker(df):
     age_opt = c1.selectbox("Age band", ["All ages", "Under 50", "50+"], key="sim_age")
     fam_opt = c2.selectbox("Family history", ["Any", "Yes", "No"], key="sim_fam")
     habit_opt = c3.selectbox(
-        "Extra risk factor",
+        "Additional risk factor",
         [
             "Any person",
             "Current smoker",
-            "Short sleep (<6 h)",
-            "Moderate / heavy alcohol",
-            "High / very high salt",
+            "Short sleep duration (<6 h)",
+            "Moderate / heavy alcohol use",
+            "High / very high sodium intake",
             "High / very high stress",
-            "2+ other bad habits",
+            "2+ other lifestyle risk factors",
         ],
         key="sim_habit",
     )
@@ -893,16 +917,16 @@ def show_exercise_shield_checker(df):
 
     if habit_opt == "Current smoker":
         mask &= ext["Smoking_Status"] == "Current"
-    elif habit_opt == "Short sleep (<6 h)":
+    elif habit_opt == "Short sleep duration (<6 h)":
         mask &= (ext["Sleep_Hours"] < 6.0).fillna(False)
-    elif habit_opt == "Moderate / heavy alcohol":
+    elif habit_opt == "Moderate / heavy alcohol use":
         mask &= ext["Alcohol_Consumption"].isin(["Moderate", "Heavy"])
-    elif habit_opt == "High / very high salt":
+    elif habit_opt == "High / very high sodium intake":
         mask &= ext["Salt_Intake"].isin(["High", "Very High"])
     elif habit_opt == "High / very high stress":
         mask &= ext["Stress_Level"].isin(["High", "Very High"])
-    elif habit_opt == "2+ other bad habits":
-        mask &= ext["Other_Bad_Habits"] >= 2
+    elif habit_opt == "2+ other lifestyle risk factors":
+        mask &= ext["Other_Risk_Factors"] >= 2
 
     sub = ext[mask]
     rows = []
@@ -912,7 +936,7 @@ def show_exercise_shield_checker(df):
     res = pd.DataFrame(rows)
 
     if (res["People"] == 0).any():
-        st.warning("No matching people in one of the exercise tiers for this exact combination. Widen your selection.")
+        st.warning("No matching people in one of the physical activity tiers for this exact combination. Widen your selection.")
         return
 
     r_low = res.loc[res["Tier"] == "Sedentary / Light", "Rate"].iloc[0]
@@ -980,11 +1004,17 @@ def show_group_comparison(df):
     fig.update_xaxes(type="category")
     show_chart(fig)
 
+    if "Lifestyle_Risk_Group" in (col, split):
+        st.caption(
+            "Lifestyle risk count = number of these that apply to a person: "
+            + "; ".join(LIFESTYLE_RISK_FACTORS)
+            + "."
+        )
+
 
 def main():
     st.title("Hypertension Risk Analysis")
     st.caption("Interactive data analysis exploring what drives high blood pressure across 5,000 people")
-    
 
     df = load_clean_data()
     selected = sidebar_filters(df)
@@ -1015,7 +1045,6 @@ def main():
 
 if __name__ == "__main__":
     main()
-
 
 
 # """
