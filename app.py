@@ -341,6 +341,7 @@ def show_overall_snapshot(df):
         - British Heart Foundation (BHF) (2024) *High blood pressure (hypertension)*. Available at: https://www.bhf.org.uk/ (Accessed: November 2026).
         - National Institute for Health and Care Excellence (NICE) (2023) *Hypertension in adults: diagnosis and management (NG136)*. Available at: https://www.nice.org.uk/guidance/ng136 (Accessed: November 2026).
         - NHS England (2023) *Health Survey for England: Hypertension prevalence and management*. Available at: https://www.england.nhs.uk/ (Accessed: November 2026).
+        - Pickering, T.G. (2001) 'The effects of smoking and nicotine replacement therapy on blood pressure', Journal of Clinical Hypertension, 3(5), pp. 319-321.
         """
                     )
 
@@ -471,7 +472,8 @@ def render_finding_2(df):
         why_text="In overall numbers, Former smokers look worst (42.5% vs 35.5% for Current smokers). I checked whether quitting raises BP or whether age is distorting the comparison.",
         what_text="Former smokers average 55.9 years old compared with 44.6 years for Current smokers (+11.3 years older). Inside young and middle-aged groups, Current smokers actually have the highest rates. Men stay higher than women at every age, though women rise sharply after age 50 (from 18.2% to 54.7% at 65+).",
         takeaway_text="Never trust overall averages when one group is much older. Splitting by age reveals smoking's true risk in younger adults and shows the narrowing gender gap after 50.",
-        caveat_text="The dataset does not record how heavily people smoked or how long ago former smokers quit.",
+        caveat_text="The dataset does not record how heavily people smoked or how long ago former smokers quit." \
+        "This matches the research. Smoking raises blood pressure for a while after each cigarette, but studies on long-term hypertension risk are mixed and the effect looks modest, so it's easy for age to hide it.",
     )
 
 
